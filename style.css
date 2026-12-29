@@ -73,3 +73,4 @@ dialog h2{margin:0 0 14px;font-size:22px}dialog p{margin:6px 0 18px;font-size:14
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--red)}
 dialog .qr{margin:0 auto 14px}
 
+@media(max-width:480px){header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0}header h1{align-self:end}#status{grid-area:2/1;align-self:start;font-size:13px}header button{grid-row:1/3}}
