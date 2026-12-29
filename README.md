@@ -30,3 +30,7 @@ Then open http://localhost:8000.
 Settings, then Pages, then "Deploy from a branch", `main`, `/ (root)`.
 
 Bundled libraries: Trystero 0.27.0 (MIT) and qrcode-generator 1.4.4 (MIT).
+
+## Changing the code
+
+After editing a `.css` or `.js` file, run `python3 tools/stamp.py` before you commit. It updates the version tags in `index.html`, so browsers do not mix cached old files with new ones.

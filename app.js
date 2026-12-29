@@ -267,7 +267,7 @@ function finish(ok) {
 $('recok').onclick = () => finish(true); $('recx').onclick = () => finish(false);
 
 /* ---------- link, settings ---------- */
-const url = location.href.split('#')[0] + '#' + code, q = qrcode(0, 'M'); q.addData(url); q.make();
+const url = location.origin + location.pathname + '#' + code, q = qrcode(0, 'M'); q.addData(url); q.make();
 for (const i of ['1', '2']) { $('link' + i).textContent = url; $('qr' + i).innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); $('copy' + i).onclick = () => copy(url, $('copy' + i)); }
 $('invite').onclick = () => $('inv').showModal(); $('invx').onclick = () => $('inv').close();
 $('openset').onclick = async () => { $('devname').value = name; $('usage').textContent = ''; $('set').showModal(); let n = 0; for (const i of items.values()) n += i.blob?.size || 0; $('usage').textContent = `History is kept only in the browsers on this link. Here, files use ${size(n)}.`; };
