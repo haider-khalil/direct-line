@@ -1,6 +1,6 @@
 'use strict';
 {
-const $ = i => document.getElementById(i), MB = 1048576, MAX = 200 * MB, PIECE = 48 * 1024, SLOTS = 4;
+const $ = i => document.getElementById(i), MB = 1048576, MAX = 200 * MB, PIECE = 48 * 1024;
 const enc = new TextEncoder, dec = new TextDecoder;
 const hex = a => [...new Uint8Array(a)].map(b => b.toString(16).padStart(2, '0')).join('');
 const rnd = n => crypto.getRandomValues(new Uint8Array(n));
@@ -48,26 +48,32 @@ async function lockFor(pw) {
 const seal = async (key, d) => { const iv = rnd(12); return { iv: b64(iv), d: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, d) }; };
 const unseal = (key, iv, d) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, d);
 
-/* ---------- connections: up to four browsers, each claims a numbered place ---------- */
-const links = new Map;                           // place -> Link
-let peer = null, place = 0, online = false, full = false;
+/* ---------- connections: several public relays introduce the browsers, then data goes directly ---------- */
+const RELAYS = ['nos.lol', 'relay.primal.net', 'relay.snort.social', 'offchain.pub', 'nostr.mom', 'relay.damus.io'].map(h => 'wss://' + h);
+const links = new Map;                           // peer id -> Link
+let net = null;
 class Link {
-  constructor(conn, n) {
-    this.c = conn; this.n = n; this.ctl = []; this.files = []; this.has = new Set; this.in = new Map; this.rx = Promise.resolve(); this.name = '';
-    conn.on('open', () => { if (links.get(n) !== this) return; this.up = true; this.say({ t: 'hi', name, dev }); const ids = [...items.values()].filter(i => !i.pct).map(i => i.m.id);
-      for (let i = 0; i < ids.length; i += 800) this.say({ t: 'have', ids: ids.slice(i, i + 800) });
-      const g = [...gone]; for (let i = 0; i < g.length; i += 800) this.say({ t: 'gone', ids: g.slice(i, i + 800) });
-      this.say({ t: 'synced' }); });
-    conn.on('data', d => { this.rx = this.rx.then(() => this.take(d)).catch(() => this.drop()); });
-    conn.on('close', () => this.drop()); conn.on('error', () => this.drop());
-    setTimeout(() => { if (!this.up) this.drop(); }, 15000);
+  constructor(pc, n) {
+    this.n = n; this.ctl = []; this.files = []; this.has = new Set; this.in = new Map; this.rx = Promise.resolve(); this.name = '';
+    const dc = this.dc = pc.createDataChannel('direct-line', { negotiated: true, id: 100 }); dc.binaryType = 'arraybuffer';
+    // Both sides open the same channel. Each knocks until it hears the other, so nothing is sent into the void.
+    const knock = () => { if (dc.readyState === 'open' && !this.up) dc.send('knock'); }; this.kt = setInterval(knock, 300); dc.onopen = knock;
+    dc.onmessage = e => { if (!this.up) { this.up = true; clearInterval(this.kt); if (dc.readyState === 'open') dc.send('knock'); this.start(); } if (typeof e.data !== 'string') this.rx = this.rx.then(() => this.take(e.data)).catch(() => this.drop()); };
+    dc.onclose = dc.onerror = () => this.drop();
+    setTimeout(() => { if (!this.up) this.drop(); }, 20000);
+  }
+  start() {
+    this.say({ t: 'hi', name, dev }); const ids = [...items.values()].filter(i => !i.pct).map(i => i.m.id), g = [...gone];
+    for (let i = 0; i < ids.length; i += 800) this.say({ t: 'have', ids: ids.slice(i, i + 800) });
+    for (let i = 0; i < g.length; i += 800) this.say({ t: 'gone', ids: g.slice(i, i + 800) });
+    this.say({ t: 'synced' });
   }
   say(o) { this.ctl.push(o); this.pump(); }
   sendItem(it) { if (this.has.has(it.m.id)) return; this.has.add(it.m.id); if (it.blob) this.files.push({ it, at: -1 }); else this.say({ t: 'item', m: it.m }); this.pump(); }
   async write(kind, bytes) {
     const p = new Uint8Array(bytes.length + 1), iv = rnd(12); p[0] = kind; p.set(bytes, 1);
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, roomKey, p)), f = new Uint8Array(12 + ct.length); f.set(iv); f.set(ct, 12);
-    const dc = this.c.dataChannel; if (!dc || dc.readyState !== 'open') throw Error('closed'); dc.send(f);
+    const dc = this.dc; if (dc.readyState !== 'open') throw Error('closed'); dc.send(f);
     while (dc.bufferedAmount > 4 * MB) { if (dc.readyState !== 'open') throw Error('closed'); await new Promise(r => setTimeout(r, 15)); }
   }
   // One sender loop. Messages always go ahead of the next piece of a big file.
@@ -116,41 +122,30 @@ class Link {
   }
   async landed(it) { it.pct = 0; await store(it); this.say({ t: 'got', id: it.m.id }); draw(it); paint(); for (const l of links.values()) if (l !== this && l.ready) l.sendItem(it); }
   drop() {
-    if (this.dead) return; this.dead = true; this.up = this.ready = false; try { this.c.close(); } catch {}
+    if (this.dead) return; this.dead = true; this.up = this.ready = false; clearInterval(this.kt); try { this.dc.close(); } catch {}
     if (links.get(this.n) === this) links.delete(this.n);
     for (const [id, r] of this.in) if (items.get(id) === r.it) { items.delete(id); }     // it is sent again on reconnect
     for (const f of this.files) if (f.it.m.dev === dev && !f.it.got) progress(f.it, waiting);
-    paint(); who();
+    paint(); who(); setTimeout(() => meet(this.n), 1000);
   }
 }
 const waiting = 'Waiting for the other side';
-const addr = n => 'dl-' + room + '-' + n;
-function adopt(conn, n) { const old = links.get(n), l = new Link(conn, n); links.set(n, l); old?.drop(); }
-function dial() {
-  if (!peer || peer.destroyed || !online) return;
-  for (let n = 0; n < place; n++) if (!links.has(n)) adopt(peer.connect(addr(n), { reliable: true, serialization: 'raw' }), n);
+function meet(id) {
+  const pc = net?.getPeers()[id]?.connection; if (!pc || pc.connectionState === 'closed' || links.has(id)) return;
+  try { links.set(id, new Link(pc, id)); } catch { links.delete(id); }
 }
-// The later place calls the earlier ones; an absent place just errors and is tried again.
-setInterval(dial, 5000);
-let backoff = 1000;
-function claim(n) {
-  place = n; full = false; const p = peer = new Peer(addr(n), { debug: 0 });
-  p.on('open', () => { online = true; backoff = 1000; dial(); who(); });
-  p.on('connection', c => { const m = /-(\d)$/.exec(c.peer); if (m && c.peer === addr(+m[1]) && +m[1] < SLOTS && +m[1] > place) adopt(c, +m[1]); else c.on('open', () => c.close()); });
-  p.on('disconnected', () => { if (p !== peer || p.destroyed) return; online = false; who(); setTimeout(() => { if (p === peer && !p.destroyed && p.disconnected) p.reconnect(); }, backoff); backoff = Math.min(30000, backoff * 2); });
-  p.on('error', e => {
-    if (p !== peer) return;
-    if (e.type === 'unavailable-id') { p.destroy(); online = false; if (n + 1 < SLOTS) claim(n + 1); else { full = true; who(); setTimeout(() => claim(0), 10000); } }
-    else if (e.type === 'peer-unavailable') { const m = /-(\d)$/.exec(String(e.message).trim()) || /-(\d)\b/.exec(e.message.slice(e.message.indexOf(room))); if (m) links.get(+m[1])?.drop(); }
-    else if (p.destroyed) { online = false; who(); setTimeout(() => { if (p === peer) claim(0); }, backoff); backoff = Math.min(30000, backoff * 2); }
-  });
+function join() {
+  net = trystero.joinRoom({ appId: 'direct-line', password: code, identity: 'none', relayConfig: { urls: RELAYS, warnOnRelayFailure: false } }, room);
+  net.onPeerJoin(({ peerId }) => meet(peerId)); net.onPeerLeave(({ peerId }) => links.get(peerId)?.drop());
+  setInterval(who, 2000);
 }
-addEventListener('pagehide', () => peer?.destroy());
-addEventListener('pageshow', e => { if (e.persisted) claim(0); });
+const online = () => Object.values(trystero.getRelaySockets()).some(w => w?.readyState === 1);
+addEventListener('pagehide', () => { net?.leave(); });
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 const tell = o => { for (const l of links.values()) if (l.ready) l.say(o); };
 function who() {
   const on = [...links.values()].filter(l => l.ready), n = l => l.name || 'another browser', t = on.find(l => l.typing);
-  $('status').textContent = t ? n(t) + ' is typing…' : on.length > 2 ? `Live with ${on.length} others` : on.length ? 'Live with ' + on.map(n).join(' and ') : full ? 'Four browsers are already on this link' : online ? waiting : 'Connecting…';
+  $('status').textContent = t ? n(t) + ' is typing…' : on.length > 2 ? `Live with ${on.length} others` : on.length ? 'Live with ' + on.map(n).join(' and ') : online() ? waiting : 'Connecting…';
 }
 
 /* ---------- sending ---------- */
@@ -289,6 +284,6 @@ $('viewx').onclick = () => $('view').close(); $('view').onclick = e => { if (e.t
   roomKey = await crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', enc.encode('direct-line key ' + code)), 'AES-GCM', false, ['encrypt', 'decrypt']);
   idb = await openDb(); navigator.storage?.persist?.().catch(() => {});
   for (const r of await act('readonly', s => s.index('room').getAll(room)).catch(() => null) || []) if (r.gone) gone.add(r.id); else items.set(r.id, { m: r.m, blob: r.blob, got: r.got });
-  paint(); bottom(); if (typeof RTCPeerConnection === 'undefined') { $('status').textContent = 'This browser can’t make live connections'; return; } claim(0);
+  paint(); bottom(); if (typeof RTCPeerConnection === 'undefined') { $('status').textContent = 'This browser can’t make live connections'; return; } join();
 })();
 }
