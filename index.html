@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Direct line</title>
+<meta name="description" content="A live chat between two browsers. Text, files and voice notes arrive exactly as they were sent.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src blob:; connect-src https://0.peerjs.com wss://0.peerjs.com; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 4h24v18H14l-7 7v-7H4z' fill='%23c8161f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Direct line</h1><span id="status" role="status">Connecting…</span><button id="invite" type="button">Share link</button><button id="openset" type="button">Settings</button></header>
+<main id="log" aria-label="Conversation">
+<button id="older" type="button" hidden>Show earlier</button>
+<div id="empty"><svg viewBox="0 0 440 170" aria-hidden="true"><path d="M112 86C160 166 280 6 328 86" fill="none" stroke="var(--red)" stroke-width="7" stroke-linecap="round"/><g><rect x="8" y="30" width="136" height="108" rx="12" fill="var(--safe)"/><rect x="16" y="50" width="120" height="80" rx="5" fill="var(--bg)"/><circle cx="22" cy="40" r="3.5" fill="#fff"/><circle cx="33" cy="40" r="3.5" fill="#fff"/><rect x="26" y="62" width="58" height="18" rx="9" fill="var(--line)"/><rect x="62" y="92" width="64" height="24" rx="12" fill="var(--red)"/></g><g><rect x="316" y="10" width="84" height="150" rx="16" fill="var(--safe)"/><rect x="323" y="22" width="70" height="126" rx="8" fill="var(--bg)"/><rect x="330" y="40" width="46" height="24" rx="12" fill="var(--line)"/><rect x="346" y="78" width="40" height="18" rx="9" fill="var(--red)"/></g></svg>
+<h2>Open this link in your other browser</h2>
+<div id="share"><div class="qr" id="qr1"></div><div><p class="link" id="link1"></p><button class="go" id="copy1" type="button">Copy link</button></div></div>
+<p class="fine">Anyone with this link can join, so treat it like a key. Keep both sides open while something is sending.</p></div>
+<div id="rows" aria-live="polite"></div>
+</main>
+<footer>
+<div id="note" role="alert" hidden><span id="notet"></span><button id="notex" type="button">Dismiss</button></div>
+<div id="lockrow" hidden><label for="pw">Everything you send now is locked with this password</label><input id="pw" type="password" autocomplete="new-password" placeholder="Password"></div>
+<div id="bar">
+<button class="ic" id="attach" type="button" aria-label="Attach files" title="Attach files"><svg viewBox="0 0 24 24"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.4 3.4 0 015 5l-8.500 8.300a1.700 1.700 0 01-2.400-2.400L15 7"/></svg></button>
+<button class="ic" id="mic" type="button" aria-label="Record a voice note" title="Record a voice note"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+<button class="ic" id="lock" type="button" aria-pressed="false" aria-label="Lock with a password" title="Lock with a password"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg></button>
+<textarea id="draft" rows="1" aria-label="Message" placeholder="Type, paste or drop anything"></textarea>
+<button class="go" id="send" type="button">Send</button></div>
+<div id="rec" hidden><span id="clock">0:00</span><div id="lvl"><i id="lvli"></i></div><button id="recx" type="button">Discard</button><button class="go" id="recok" type="button">Send voice note</button></div>
+<input id="file" type="file" multiple hidden>
+</footer>
+<dialog id="set" aria-labelledby="seth"><h2 id="seth">Settings</h2><label for="devname">Name of this browser</label><input id="devname" maxlength="40"><p>The other side sees this name.</p><p id="usage"></p><div class="acts"><button id="clear" type="button">Delete whole conversation</button><button id="fresh" type="button">Start a new link</button><button class="go" id="setok" type="button">Done</button></div></dialog>
+<dialog id="inv" aria-labelledby="invh"><h2 id="invh">Share this link</h2><div class="qr" id="qr2"></div><p class="link" id="link2"></p><div class="acts"><button class="go" id="copy2" type="button">Copy link</button><button id="invx" type="button">Done</button></div></dialog>
+<dialog id="view" aria-label="Full-size image"><button id="viewx" type="button">Close</button><img id="viewi" alt=""></dialog>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
